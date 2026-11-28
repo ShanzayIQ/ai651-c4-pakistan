@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "c4"
+version = "0.1.0"
+description = "AI651 C4: verifying AI weather forecasts over Pakistan"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]

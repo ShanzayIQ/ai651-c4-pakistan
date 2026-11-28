@@ -1,0 +1,31 @@
+name: c4
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - scipy
+  - pandas
+  - xarray
+  - dask
+  - netcdf4
+  - h5netcdf
+  - zarr
+  - cfgrib
+  - eccodes
+  - cdsapi
+  - earthaccess
+  - regionmask
+  - cartopy
+  - matplotlib
+  - jupyterlab
+  - ipykernel
+  - nbstripout
+  - pytest
+  - pip
+  - pip:
+      - ecmwf-opendata
+      - xarray-regrid
+      - -e .
+# P3: install PyTorch separately (Colab already has it):
+#   pip install torch
