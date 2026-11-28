@@ -1,4 +1,4 @@
-# AI651 C4 — How good are AI forecasts where we live?
+﻿# AI651 C4 â€” How good are AI forecasts where we live?
 
 Do ECMWF's AI model (AIFS) and its physics model (IFS) hold up over Pakistan,
 especially for **heatwaves** and **monsoon rain**? We verify both against ERA5
@@ -55,30 +55,30 @@ git merge origin/main
 At each handoff open a Pull Request from your branch into `main` on GitHub,
 a teammate takes a quick look, then merge.
 
-Handoffs: **Nov 18** utils + masks (P3) · **Nov 20** aligned temperature and rain data (P1, P2) ·
-**Nov 27** core results · **Nov 30** mid-project update · **Dec 12** all results final ·
+Handoffs: **Nov 18** utils + masks (P3) Â· **Nov 20** aligned temperature and rain data (P1, P2) Â·
+**Nov 27** core results Â· **Nov 30** mid-project update Â· **Dec 12** all results final Â·
 **Dec 22** final report + code.
 
 ## Data conventions (agreed at kickoff)
 
 | Item | Convention |
 |---|---|
-| Grid | ERA5 0.25°, latitude **ascending**, longitude −180…180 |
+| Grid | ERA5 0.25Â°, latitude **ascending**, longitude âˆ’180â€¦180 |
 | Region | `c4.paths.REGIONS["pakistan"]` box; sub-region masks from `src/c4/` |
-| Forecasts | 00 UTC runs, Feb 2025 – Oct 2026, AIFS Single and IFS ENS control |
-| Dimension names | `init_time`, `lead_day` (1–10), `valid_date`, `lat`, `lon` |
-| Precipitation | `tp24`, mm per 24 h, window 00–24 UTC of `valid_date` |
-| Temperature | `t2m` in °C; daily `tmax` in °C |
-| File names | `<variable>_<source>_<period>.zarr`, e.g. `tp24_aifs_2025-02_2026-10.zarr` |
-| Data folder | `$C4_DATA/raw/` downloads · `$C4_DATA/processed/` Zarr stores · `$C4_DATA/shared/` handoff files |
+| Forecasts | 00 UTC runs, Feb 2025 â€“ Oct 2026, AIFS Single and IFS ENS control |
+| Dimension names | `init_time`, `lead_day` (1â€“10), `valid_date`, `lat`, `lon` |
+| Precipitation | `tp24`, mm per 24 h, window 00â€“24 UTC of `valid_date` |
+| Temperature | `t2m` in Â°C; daily `tmax` in Â°C |
+| File names | `<variable>_<source>_<region>_<period>.zarr`, e.g. `tp24_aifs_pakistan_2025-02_2026-10.zarr` |
+| Data folder | `$C4_DATA/raw/` downloads Â· `$C4_DATA/processed/` Zarr stores Â· `$C4_DATA/shared/` handoff files |
 
-`lead_day = k` means the forecast accumulated from hour 24(k−1) to 24k after the
-00 UTC start, so `valid_date = init_time + (k − 1) days`.
+`lead_day = k` means the forecast accumulated from hour 24(kâˆ’1) to 24k after the
+00 UTC start, so `valid_date = init_time + (k âˆ’ 1) days`.
 
 ## Layout
 
 ```
-src/c4/        shared code (paths, masks, metrics) — P3
+src/c4/        shared code (paths, masks, metrics) â€” P3
 temperature/   P1 scripts and notebooks
 rain/          P2 scripts and notebooks
 model/         P3 correction models
