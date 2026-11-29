@@ -24,10 +24,25 @@ Runs on a normal laptop CPU; no GPU needed. The slow part is downloading.
 | 5 | `python rain/scripts/05_obs_daily.py` | ERA5 and IMERG daily totals on one grid | minutes |
 | 6 | `python rain/scripts/06_align.py` | `shared/rain_aligned_pakistan.zarr` — **handoff to P3** | minutes |
 | 7 | `python rain/scripts/07_heavy_rain_labels.py` | p95 wet-day thresholds, heavy-rain labels, event counts | minutes |
-| 8 | `python rain/scripts/08_scorecards.py` | O1 scorecards: tables `o1_*.csv` and figures `fig_o1_*.png` in `results/rain/` | minutes |
+| 8 | `python rain/scripts/08_scorecards.py` | O1 scorecards: tables `o1_*.csv` and figures `fig_o1_*.png` in `results/rain/` | ~3 min |
+| 9 | `python rain/scripts/09_differences_h3.py` | AIFS − IFS with 95% intervals (`o1_differences.csv`); H3 (`h3_ranking.csv`) | ~2 min |
+| 10 | `python rain/scripts/10_o2_heavy_rain.py` | O2 heavy-rain scores with 95% intervals (`o2_heavy_rain.csv`) | ~2 min |
+| 11 | `python rain/scripts/11_case_august2025.py` | August 2025 flood case study, lead day 10 → 1 | ~1 min |
 
-Step 5 can run before the climatology is in: `05_obs_daily.py --skip-clim`. Step 8 needs
-only steps 4–6, not the climatology.
+Steps 8–11 need only steps 4–6 (and step 7 for step 10). Until the 1991–2020 download
+is done, run step 5 with `--skip-clim` and step 7 with `--provisional`: thresholds from
+ERA5 of the verification period, a first look only. Step 10 switches to the 1991–2020
+thresholds by itself once step 7 has made them. After new data arrives, rerun:
+
+```
+python rain/scripts/05_obs_daily.py --skip-clim
+python rain/scripts/06_align.py
+python rain/scripts/07_heavy_rain_labels.py --provisional
+python rain/scripts/08_scorecards.py
+python rain/scripts/09_differences_h3.py
+python rain/scripts/10_o2_heavy_rain.py
+python rain/scripts/11_case_august2025.py
+```
 
 Steps 1, 2 and 3 are independent; run them in separate terminals at the same time.
 CDS keeps only ~2 queued requests per user, so step 1 prints "CDS queue full" and
@@ -60,10 +75,21 @@ Check the helpers on fake data any time: `pytest rain/tests`
   south (< 28° N) inside it, until the shared masks from P3 exist
 - Seasons by valid date: DJF, MAM, JJAS, ON; periods before / after the 13 May 2026 upgrade
 - ERA5 and IMERG are scored on the same days and points (`--sample each` to turn off)
-- Helpers in `scorelib.py`, tested in `rain/tests/test_scorelib.py`
+- Helpers in `scorelib.py`, tested in `rain/tests/test_scorelib.py`; shared regions and
+  row groups in `rainverify.py`; figures in `rainfigs.py`
 
-## Next (calendar)
+## Confidence intervals, O2, H3, case study (steps 9–11)
 
-- O2 heavy-rain event scores with 5-day block bootstrap (metrics from `c4`, by P3)
-- H3: does the AIFS vs IFS ranking change when verified against IMERG?
-- Case study: August 2025 monsoon floods, lead day 10 → day 1
+- 95% intervals: 5-day moving-block bootstrap over start dates, 1000 draws, the same
+  draws for both models and both observation sets (paired differences)
+- O2 events: above the wet-day 95th percentile (ERA5 thresholds, also used against
+  IMERG), and ≥ 25 and ≥ 50 mm/day; scores: hit rate, false alarm ratio, frequency
+  bias, CSI, SEDI
+- H3: the AIFS − IFS difference against ERA5 and against IMERG, and the gap between them
+- Case study: wettest Pakistan-mean day of August 2025 in the observations
+  (`--date` to choose another), maps from lead day 10 to 1 and daily series
+
+## Still to do
+
+- Rerun 5–11 when ERA5 2025 arrives; rerun 7 without `--provisional` when 1991–2020 is in
+- Swap the latitude bands for P3's sub-region masks when they exist

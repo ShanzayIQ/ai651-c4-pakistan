@@ -23,53 +23,18 @@ They are placeholders until the shared masks in src/c4 exist.
 from __future__ import annotations
 
 import argparse
-import os
-import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import xarray as xr
 
-from rainlib import UPGRADE_FIRST_RUN, season_of
+from rainverify import MODELS, OBS, RESULTS, load_aligned, region_masks, samples
 from scorelib import (categorical_scores, contingency, continuous_from_sums, continuous_sums,
                       fractions, fss_from_sums, fss_sums)
-from c4.paths import shared_dir
 
-RESULTS = Path(__file__).resolve().parents[2] / "results" / "rain"
-MODELS = {"aifs": "AIFS", "ifs_cf": "IFS"}
-OBS = {"era5": "ERA5", "imerg": "IMERG"}
 THRESHOLDS_MM = [1.0, 10.0, 25.0]
 FSS_WINDOWS = [1, 5, 11]  # grid points; 0.25 deg ~ 25 km, so ~25, 125, 275 km
-SEASONS = ["DJF", "MAM", "JJAS", "ON"]
-BANDS = {"north": (32.0, 90.0), "central": (28.0, 32.0), "south": (-90.0, 28.0)}
 KEYS = ["model", "obs", "region", "season", "period", "lead_day"]
-
-
-def region_masks(lat: xr.DataArray, lon: xr.DataArray) -> dict[str, xr.DataArray]:
-    """Pakistan land mask and latitude bands inside it (True inside)."""
-    # conda on Windows does not always set GDAL_DATA, which regionmask's reader wants
-    os.environ.setdefault("GDAL_DATA", str(Path(sys.prefix) / "Library" / "share" / "gdal"))
-    import regionmask
-
-    countries = regionmask.defined_regions.natural_earth_v5_0_0.countries_50
-    pakistan = countries.mask(lon, lat) == countries.map_keys("Pakistan")
-    masks = {"pakistan": pakistan}
-    for name, (south, north) in BANDS.items():
-        masks[name] = pakistan & (lat >= south) & (lat < north)
-    return masks
-
-
-def samples(ds: xr.Dataset) -> list[tuple[str, str, xr.DataArray]]:
-    """(season, period, mask over init_time x lead_day) for every row group."""
-    valid = ds["valid_date"]
-    season = xr.DataArray(season_of(valid.values.ravel()).reshape(valid.shape), dims=valid.dims)
-    new = ds["init_time"] >= UPGRADE_FIRST_RUN
-    every = xr.ones_like(valid, dtype=bool)
-    out = [("all", "all", every)]
-    out += [(s, "all", season == s) for s in SEASONS]
-    out += [("all", "before-upgrade", every & ~new), ("all", "after-upgrade", every & new)]
-    return out
 
 
 def score_tables(ds: xr.Dataset, regions: dict, groups: list):
@@ -127,18 +92,13 @@ def main():
                         help="redraw figures from the saved tables")
     args = parser.parse_args()
 
+    ds = load_aligned(args.region, args.sample)
     if args.figures_only:
         from rainfigs import make_o1_figures
-        ds = xr.open_zarr(shared_dir() / f"rain_aligned_{args.region}.zarr").load()
         tables = [pd.read_csv(RESULTS / f"o1_{k}.csv") for k in ("continuous", "categorical", "fss")]
         make_o1_figures(ds, region_masks(ds["lat"], ds["lon"]), *tables, RESULTS)
         return
 
-    ds = xr.open_zarr(shared_dir() / f"rain_aligned_{args.region}.zarr").load()
-    if args.sample == "common" and {"tp24_era5", "tp24_imerg"} <= set(ds):
-        both = ds["tp24_era5"].notnull() & ds["tp24_imerg"].notnull()
-        ds["tp24_era5"] = ds["tp24_era5"].where(both)
-        ds["tp24_imerg"] = ds["tp24_imerg"].where(both)
     print(f"{ds.sizes['init_time']} start dates "
           f"({str(ds.init_time.values[0])[:10]} .. {str(ds.init_time.values[-1])[:10]}), "
           f"sample: {args.sample}")

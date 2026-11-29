@@ -112,6 +112,41 @@ def categorical_scores(table: xr.Dataset) -> xr.Dataset:
     return out.where(np.isfinite(out))
 
 
+def block_bootstrap_indices(n: int, block: int = 5, n_boot: int = 1000,
+                            seed: int = 42) -> np.ndarray:
+    """Moving-block bootstrap: n_boot rows of n positions made of `block` consecutive ones.
+
+    Rain on nearby start dates is correlated, so whole blocks of days are drawn
+    (5 days, as planned) instead of single days.
+    """
+    block = min(block, n)
+    rng = np.random.default_rng(seed)
+    n_blocks = -(-n // block)
+    starts = rng.integers(0, n - block + 1, size=(n_boot, n_blocks))
+    return (starts[:, :, None] + np.arange(block)).reshape(n_boot, -1)[:, :n]
+
+
+def resample_sums(sums: xr.Dataset, idx: np.ndarray, dim: str = "init_time") -> xr.Dataset:
+    """Add up sums (continuous_sums, contingency, fss_sums) over resampled `dim`.
+
+    Returns a new `boot` dimension. Use the same idx for both models and both
+    observation sets, so their differences are paired.
+    """
+    out = {}
+    for name, da in sums.data_vars.items():
+        arr = np.moveaxis(da.values, da.get_axis_num(dim), 0)
+        out[name] = (("boot",) + tuple(d for d in da.dims if d != dim), arr[idx].sum(axis=1))
+    coords = {k: v for k, v in sums.coords.items() if dim not in v.dims}
+    return xr.Dataset(out, coords=coords)
+
+
+def interval(boot: xr.DataArray, level: float = 0.95, dim: str = "boot") -> xr.Dataset:
+    """Percentile interval of a bootstrapped statistic."""
+    lo, hi = (1 - level) / 2, 1 - (1 - level) / 2
+    q = boot.quantile([lo, hi], dim=dim, skipna=True)
+    return xr.Dataset({"lo": q.isel(quantile=0, drop=True), "hi": q.isel(quantile=1, drop=True)})
+
+
 def fractions(binary: xr.DataArray, window: int, spatial=("lat", "lon")) -> xr.DataArray:
     """Share of grid points with an event in a window x window box around each point."""
     axes = [binary.get_axis_num(d) for d in spatial]

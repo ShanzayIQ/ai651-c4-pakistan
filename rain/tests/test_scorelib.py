@@ -10,8 +10,9 @@ import pytest
 import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from scorelib import (categorical_scores, contingency, continuous_from_sums,  # noqa: E402
-                      continuous_scores, continuous_sums, fractions, fss)
+from scorelib import (block_bootstrap_indices, categorical_scores, contingency,  # noqa: E402
+                      continuous_from_sums, continuous_scores, continuous_sums, fractions,
+                      fss, interval, resample_sums)
 
 DIMS = ("time", "lat", "lon")
 
@@ -84,6 +85,27 @@ def test_perfect_categorical_forecast_has_undefined_sedi():
     s = categorical_scores(contingency(obs, obs, 1.0, DIMS))
     assert float(s.csi) == 1.0
     assert np.isnan(float(s.sedi))
+
+
+def test_block_bootstrap_indices():
+    idx = block_bootstrap_indices(23, block=5, n_boot=50, seed=1)
+    assert idx.shape == (50, 23)
+    assert idx.min() >= 0 and idx.max() < 23
+    # inside each block the positions follow each other
+    assert np.all(np.diff(idx[:, :5], axis=1) == 1)
+
+
+def test_resample_sums_and_interval():
+    rng = np.random.default_rng(3)
+    obs = field(rng.gamma(0.5, 4.0, (30, 3, 4)))
+    fc = obs + 1.0
+    sums = continuous_sums(fc, obs, ("lat", "lon"))
+    same = resample_sums(sums, np.arange(30)[None, :], dim="time")  # one "resample" = the data itself
+    assert float(continuous_from_sums(same).bias.squeeze()) == pytest.approx(1.0)
+    boot = continuous_from_sums(resample_sums(sums, block_bootstrap_indices(30, n_boot=200),
+                                              dim="time"))
+    ci = interval(boot.rmse)
+    assert float(ci.lo) <= 1.0 + 1e-9 and float(ci.hi) >= 1.0 - 1e-9
 
 
 def test_fractions_window():

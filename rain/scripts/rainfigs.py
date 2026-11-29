@@ -176,6 +176,136 @@ def bias_map_figure(ds, mask, out: Path, obs="era5", season="JJAS", lead_day=3):
     plt.close(fig)
 
 
+def difference_figure(table: pd.DataFrame, out: Path, region="pakistan"):
+    """AIFS - IFS with 95% intervals, against ERA5 (solid) and IMERG (dashed)."""
+    scores = [("rmse", "RMSE, (AIFS - IFS) / IFS in %", "below 0: AIFS better"),
+              ("csi10", "CSI >= 10 mm, AIFS - IFS", "above 0: AIFS better")]
+    seasons = [("all", "all start dates"), ("JJAS", "monsoon (JJAS)")]
+    obs_ink = {"era5": INK, "imerg": INK2}
+    fig, axes = plt.subplots(len(scores), len(seasons), figsize=(9, 6.5), sharex=True)
+    for i, (score, label, hint) in enumerate(scores):
+        for j, (season, title) in enumerate(seasons):
+            ax = axes[i, j]
+            for obs, (olabel, dash) in OBS_STYLE.items():
+                d = _rows(table, obs=obs, score=score, region=region, season=season,
+                          period="all").sort_values("lead_day")
+                if d.empty:
+                    continue
+                ax.fill_between(d["lead_day"], d["lo"], d["hi"], color=obs_ink[obs],
+                                alpha=0.12, linewidth=0)
+                ax.plot(d["lead_day"], d["diff"], dash, color=obs_ink[obs], marker="o",
+                        markersize=3.5, label=f"vs {olabel}")
+            ax.axhline(0, color=INK2, linewidth=0.8)
+            ax.set_title(f"{label}\n{title}", loc="left", color=INK, fontsize=9)
+            ax.text(0.99, 0.02, hint, transform=ax.transAxes, ha="right", va="bottom",
+                    color=INK2, fontsize=7)
+            ax.set_xticks(range(1, 11))
+            if i == len(scores) - 1:
+                ax.set_xlabel("lead day")
+    axes[0, 0].legend(loc="best", fontsize=8)
+    fig.suptitle(f"AIFS minus IFS over {region.title()}, shaded: 95% interval "
+                 "(5-day block bootstrap)", x=0.01, ha="left", color=INK)
+    fig.savefig(out)
+    plt.close(fig)
+
+
+def o2_figure(table: pd.DataFrame, out: Path, season="all", region="pakistan", event="p95",
+              thresholds=""):
+    """Heavy-rain scores per lead day; AIFS blue, IFS orange, shaded 95% intervals."""
+    scores = [("hit_rate", "Hit rate", 1.0), ("far", "False alarm ratio", 0.0),
+              ("freq_bias", "Frequency bias", 1.0), ("sedi", "SEDI", 1.0)]
+    obs_list = [o for o in OBS_STYLE if (table["obs"] == o).any()]
+    fig, axes = plt.subplots(len(obs_list), len(scores), figsize=(13, 3.1 * len(obs_list)),
+                             sharex=True, squeeze=False)
+    for i, obs in enumerate(obs_list):
+        for j, (score, label, best) in enumerate(scores):
+            ax = axes[i, j]
+            for model, (mlabel, colour) in MODEL_STYLE.items():
+                d = _rows(table, obs=obs, region=region, season=season, event=event,
+                          score=score, model=model.replace("ifs_cf", "ifs")).sort_values("lead_day")
+                ax.fill_between(d["lead_day"], d["lo"], d["hi"], color=colour, alpha=0.15,
+                                linewidth=0)
+                ax.plot(d["lead_day"], d["value"], OBS_STYLE[obs][1], color=colour, marker="o",
+                        markersize=3.5, label=mlabel)
+            if score == "freq_bias":
+                ax.axhline(1, color=INK2, linewidth=0.8)
+            ax.set_title(f"{label} (best {best:g})" if i == 0 else "", loc="left", color=INK)
+            ax.set_xticks(range(1, 11))
+            if i == len(obs_list) - 1:
+                ax.set_xlabel("lead day")
+        axes[i, 0].set_ylabel(f"vs {OBS_STYLE[obs][0]}")
+    axes[0, 0].legend(loc="best", fontsize=8)
+    what = "wet-day 95th percentile" if event == "p95" else event
+    note = f", {thresholds} thresholds" if event == "p95" and thresholds else ""
+    fig.suptitle(f"Heavy rain ({what}{note}), {region.title()}, "
+                 f"{'all start dates' if season == 'all' else season}; shaded: 95% interval",
+                 x=0.01, ha="left", color=INK)
+    fig.savefig(out)
+    plt.close(fig)
+
+
+def case_series_figure(table: pd.DataFrame, peak, out: Path, leads=(1, 5, 10)):
+    """Pakistan-mean daily rain: observed (black/grey) and forecasts at a few lead days."""
+    fig, axes = plt.subplots(1, len(leads), figsize=(13, 3.4), sharey=True)
+    dates = pd.to_datetime(table.index)
+    for ax, lead in zip(axes, leads):
+        for col in table.columns:
+            if "observed" in col:
+                dash = "-" if col.startswith("ERA5") else "--"
+                ax.plot(dates, table[col], dash, color=INK if dash == "-" else INK2,
+                        linewidth=1.6, label=col)
+        for model, (mlabel, colour) in MODEL_STYLE.items():
+            col = f"{mlabel} lead {lead}"
+            if col in table:
+                ax.plot(dates, table[col], color=colour, linewidth=1.8, label=f"{mlabel}")
+        ax.axvline(pd.Timestamp(peak), color=INK2, linewidth=0.8, linestyle=":")
+        ax.set_title(f"lead day {lead}", loc="left", color=INK)
+        ax.tick_params(axis="x", labelrotation=45)
+    axes[0].set_ylabel("Pakistan mean rain, mm/day")
+    axes[0].legend(loc="upper left", fontsize=7)
+    fig.suptitle("Monsoon 2025: observed and forecast daily rain (dotted line: peak day)",
+                 x=0.01, ha="left", color=INK)
+    fig.savefig(out)
+    plt.close(fig)
+
+
+def case_maps_figure(observed: dict, maps: dict, mask, peak, out: Path,
+                     leads=(10, 7, 5, 3, 1)):
+    """Peak-day rain maps: observations, then each model from lead day 10 to 1."""
+    from matplotlib.colors import BoundaryNorm
+
+    levels = [0, 1, 5, 10, 20, 40, 60, 100, 150]
+    norm = BoundaryNorm(levels, SEQUENTIAL.N, extend="max")
+    first = next(iter(observed.values()))
+    extent = [float(first.lon.min()), float(first.lon.max()),
+              float(first.lat.min()), float(first.lat.max())]
+    fig, axes = plt.subplots(2, len(leads) + 1, figsize=(17, 6.2))
+    panels = {}
+    for i, (o, field) in enumerate(list(observed.items())[:2]):
+        panels[i, 0] = (field, f"{OBS_STYLE[o][0]} observed")
+    for i, model in enumerate(MODEL_STYLE):
+        for j, lead in enumerate(leads, start=1):
+            if (model, lead) in maps:
+                panels[i, j] = (maps[model, lead], f"{MODEL_STYLE[model][0]}, lead day {lead}")
+    im = None
+    for (i, j), ax in np.ndenumerate(axes):
+        ax.grid(False)
+        if (i, j) not in panels:
+            ax.axis("off")
+            continue
+        field, title = panels[i, j]
+        im = ax.imshow(field, origin="lower", extent=extent, cmap=SEQUENTIAL, norm=norm)
+        ax.contour(mask.lon, mask.lat, mask.astype(float), levels=[0.5], colors=INK,
+                   linewidths=0.7)
+        ax.set_title(title, loc="left", color=INK, fontsize=9)
+        ax.set_xticks([]), ax.set_yticks([])
+    fig.colorbar(im, ax=axes.ravel().tolist(), shrink=0.7, label="rain, mm/day")
+    fig.suptitle(f"Rain on {pd.Timestamp(peak):%d %B %Y}: observed (left) and forecast "
+                 "from 10 days ahead to 1 day ahead", x=0.01, ha="left", color=INK)
+    fig.savefig(out)
+    plt.close(fig)
+
+
 def make_o1_figures(ds: xr.Dataset, regions: dict, cont: pd.DataFrame, cat: pd.DataFrame,
                     fss_table: pd.DataFrame, out_dir: Path):
     lead_figure(cont, cat, out_dir / "fig_o1_lead_pakistan.png")
