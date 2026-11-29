@@ -20,9 +20,12 @@ from c4.paths import processed_dir, shared_dir
 
 
 def open_forecast(model: str, region: str) -> xr.DataArray:
-    stores = sorted(processed_dir().glob(f"tp24_{model}_{region}_*.zarr"))
+    # Newest store wins: step 4 run on a partial download leaves a store with a shorter tag
+    stores = sorted(processed_dir().glob(f"tp24_{model}_{region}_*.zarr"),
+                    key=lambda p: p.stat().st_mtime)
     if not stores:
         raise SystemExit(f"no {model} store: run 04_forecast_24h.py --model {model}")
+    print(f"{model}: {stores[-1].name}")
     return xr.open_zarr(stores[-1])["tp24"]
 
 

@@ -53,7 +53,11 @@ def imerg_daily(region: str, target: xr.DataArray) -> xr.DataArray:
 
 def save(da: xr.DataArray, name: str):
     out = processed_dir() / name
-    da.to_dataset(name="tp24").chunk({"valid_date": 365}).to_zarr(out, mode="w")
+    ds = da.to_dataset(name="tp24")
+    for var in ds.variables.values():  # drop chunking inherited from the NetCDF files
+        var.encoding.pop("chunks", None)
+        var.encoding.pop("preferred_chunks", None)
+    ds.chunk({"valid_date": 365, "lat": -1, "lon": -1}).to_zarr(out, mode="w")
     print(f"{da.sizes['valid_date']} days -> {out}")
 
 

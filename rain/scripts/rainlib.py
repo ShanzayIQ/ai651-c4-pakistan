@@ -21,6 +21,10 @@ from c4.paths import REGIONS  # noqa: E402
 
 WET_DAY_MM = 1.0  # a day with >= 1 mm counts as wet
 
+# IFS Cycle 50r1 and AIFS Single v2 went live on 12 May 2026 (from the 06 UTC run),
+# so the first 00 UTC run of the new models is 13 May 2026.
+UPGRADE_FIRST_RUN = pd.Timestamp("2026-05-13")
+
 
 def standardise_coords(ds: xr.Dataset | xr.DataArray):
     """Rename to lat/lon, put longitude in -180..180 and sort latitude ascending."""

@@ -23,6 +23,13 @@ from c4.paths import FORECAST_END, FORECAST_START, raw_dir
 
 PRODUCTS = {"final": "GPM_3IMERGDF", "late": "GPM_3IMERGDL"}
 DATE_RE = re.compile(r"3IMERG\.(\d{8})-S")
+EULA_HELP = """
+NASA refused the download: the GES DISC data licence (EULA) is not accepted yet.
+  1. Log in at https://urs.earthdata.nasa.gov/profile
+  2. Applications -> Authorized Apps -> Approve More Applications
+  3. Search "NASA GESDISC DATA ARCHIVE", click Approve and accept the EULA
+Then run this script again.
+"""
 
 
 def granule_date(granule) -> str | None:
@@ -72,13 +79,20 @@ def main():
         todo = [(d, g) for d, g in todo if d in missing]
         print(f"{run}: {len(todo)} of {len(missing)} missing days available")
         for i, (date, granule) in enumerate(sorted(todo, key=lambda x: x[0]), 1):
-            with tempfile.TemporaryDirectory() as tmp:
-                files = earthaccess.download([granule], local_path=tmp, show_progress=False)
-                ds = crop_file(Path(files[0]), date, run, args.region)
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    files = earthaccess.download([granule], local_path=tmp,
+                                                 show_progress=False)
+                    ds = crop_file(Path(files[0]), date, run, args.region)
+            except Exception as exc:
+                if "eula" in f"{type(exc).__name__} {exc}".lower():
+                    raise SystemExit(EULA_HELP) from None
+                print(f"  {run} {date} FAILED: {type(exc).__name__}: {exc}", flush=True)
+                continue
             ds.to_netcdf(out_dir / f"imerg_{run}_{date}.nc")
             have.add(date)
             if i % 25 == 0:
-                print(f"  {run}: {i}/{len(todo)} (last {date})")
+                print(f"  {run}: {i}/{len(todo)} (last {date})", flush=True)
 
     still_missing = sorted(wanted - have)
     print(f"done; {len(still_missing)} days still missing"

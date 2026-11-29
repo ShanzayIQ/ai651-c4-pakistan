@@ -6,11 +6,17 @@
 Needs a CDS account and ~/.cdsapirc. One request per year (per month list for the
 recent period). Requests wait in the CDS queue, sometimes for hours, so start early.
 Files that already exist are skipped, so you can re-run after a failure.
+
+CDS only lets a user queue a few requests per dataset. If it says the queue is
+full, the script waits and tries again, so it never needs to be watched.
+Run one period at a time (clim first, then recent).
 """
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
+import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 import cdsapi
 
@@ -19,6 +25,8 @@ from c4.paths import CLIM_END_YEAR, CLIM_START_YEAR, raw_dir
 
 ALL_DAYS = [f"{d:02d}" for d in range(1, 32)]
 ALL_HOURS = [f"{h:02d}:00" for h in range(24)]
+QUEUE_FULL = "maximum number queued"  # CDS rejection text when too many requests wait
+RETRY_WAIT_S = 120
 
 
 def jobs_for(period: str):
@@ -45,22 +53,28 @@ def download(client, label, year, months, days, region, out_dir):
     if target.exists():
         return f"skip  {target.name}"
     tmp = target.with_suffix(".part")
-    client.retrieve(
-        "reanalysis-era5-single-levels",
-        {
-            "product_type": ["reanalysis"],
-            "variable": ["total_precipitation"],
-            "year": [str(year)],
-            "month": [f"{m:02d}" for m in months],
-            "day": days,
-            "time": ALL_HOURS,
-            "area": cds_area(region),
-            "data_format": "netcdf",
-            "download_format": "unarchived",
-        },
-        str(tmp),
-    )
-    tmp.rename(target)
+    request = {
+        "product_type": ["reanalysis"],
+        "variable": ["total_precipitation"],
+        "year": [str(year)],
+        "month": [f"{m:02d}" for m in months],
+        "day": days,
+        "time": ALL_HOURS,
+        "area": cds_area(region),
+        "data_format": "netcdf",
+        "download_format": "unarchived",
+    }
+    while True:
+        try:
+            client.retrieve("reanalysis-era5-single-levels", request, str(tmp))
+            break
+        except Exception as exc:
+            if QUEUE_FULL not in str(exc).lower():
+                raise
+            print(f"  {label}: CDS queue full, trying again in {RETRY_WAIT_S // 60} min",
+                  flush=True)
+            time.sleep(RETRY_WAIT_S)
+    tmp.replace(target)
     return f"done  {target.name}"
 
 
@@ -68,21 +82,33 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--period", choices=["recent", "clim"], required=True)
     parser.add_argument("--region", default="pakistan")
-    parser.add_argument("--parallel", type=int, default=4,
-                        help="requests queued at CDS at the same time")
+    parser.add_argument("--parallel", type=int, default=2,
+                        help="requests queued at CDS at the same time (CDS allows only a few)")
     args = parser.parse_args()
 
     out_dir = raw_dir("era5", args.region)
     client = cdsapi.Client()
     jobs = jobs_for(args.period)
     print(f"{len(jobs)} requests -> {out_dir}")
-    with ThreadPoolExecutor(max_workers=args.parallel) as pool:
-        futures = [pool.submit(download, client, *job, args.region, out_dir) for job in jobs]
-        for fut in as_completed(futures):
-            try:
-                print(fut.result())
-            except Exception as exc:  # keep going; re-run later to fill gaps
-                print(f"FAILED: {exc}")
+    pool = ThreadPoolExecutor(max_workers=args.parallel)
+    pending = {pool.submit(download, client, *job, args.region, out_dir) for job in jobs}
+    failed = 0
+    try:
+        while pending:
+            # Waiting with a timeout keeps Ctrl+C working on Windows
+            done, pending = wait(pending, timeout=1, return_when=FIRST_COMPLETED)
+            for fut in done:
+                try:
+                    print(fut.result(), flush=True)
+                except Exception as exc:  # keep going; re-run later to fill gaps
+                    failed += 1
+                    print(f"FAILED: {exc}", flush=True)
+    except KeyboardInterrupt:
+        print("stopped (Ctrl+C); finished files are kept. Requests already sent stay in "
+              "the CDS queue: delete them under 'Your requests' on the CDS site.", flush=True)
+        os._exit(130)
+    pool.shutdown()
+    print(f"finished; {failed} failed" + (" - run the same command again" if failed else ""))
 
 
 if __name__ == "__main__":
