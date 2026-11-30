@@ -91,5 +91,6 @@ Check the helpers on fake data any time: `pytest rain/tests`
 
 ## Still to do
 
-- Rerun 5–11 when ERA5 2025 arrives; rerun 7 without `--provisional` when 1991–2020 is in
+- Rerun 5, 7 (without `--provisional`) and 10 when 1991–2020 is in; ERA5 for the
+  verification period is complete since 30 Nov 2026
 - Swap the latitude bands for P3's sub-region masks when they exist
