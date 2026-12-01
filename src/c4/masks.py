@@ -144,7 +144,9 @@ def era5_static(lat, lon, url: str = ARCO_ERA5) -> xr.Dataset:
     forecast models see, which is what H1 (error vs terrain) needs."""
     lat, lon = _grid(lat, lon)
     src = xr.open_zarr(url, chunks=None, storage_options={"token": "anon"})
-    src = src[["geopotential_at_surface", "land_sea_mask"]].isel(time=0)
+    # ARCO-ERA5 starts its time axis in 1900 with empty placeholders before 1940;
+    # the static fields do not change, so read them from a date with real data.
+    src = src[["geopotential_at_surface", "land_sea_mask"]].sel(time="2020-01-01T00:00")
     sub = src.sel(latitude=lat.values, longitude=np.mod(lon.values, 360.0), method="nearest").load()
     sub = sub.rename(latitude="lat", longitude="lon").assign_coords(lat=lat.values, lon=lon.values)
     out = xr.Dataset({
