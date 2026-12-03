@@ -8,6 +8,14 @@ A forecast case (start date, lead day) is kept in a split only if its valid date
 falls inside that split, so no day is used for training and then scored again in
 validation or test (a start on 28 Jan has lead days that verify in February).
 
+Validation for the U-Net (`select_blocked`): February alone is one of the driest months, so
+early stopping on it rewards removing drizzle and says nothing about monsoon rain. Instead,
+Mar 2025 - Feb 2026 is cut into 14-day blocks by start date and every fifth block is held
+out for validation: 29 Mar - 11 Apr, 7 - 20 Jun, 16 - 29 Aug, 25 Oct - 7 Nov 2025 and
+3 - 16 Jan 2026, one in each kind of weather. As above, no observed day is used by both:
+a validation case must verify inside its own block, and a training case must not verify
+inside any validation block. The test split is unchanged.
+
 ECMWF upgraded both models on 13 May 2026 (AIFS Single v2, IFS Cycle 50r1). Training is
 all before it, the test period mostly after it, so test scores are also reported
 separately for start dates before and from that day (`test_periods`).
@@ -62,7 +70,10 @@ def split_mask(ds: xr.Dataset, name: str) -> xr.DataArray:
 
 def select(ds: xr.Dataset, name: str) -> xr.Dataset:
     """The split's start dates, with cases outside the split set to NaN."""
-    m = split_mask(ds, name)
+    return _apply(ds, split_mask(ds, name))
+
+
+def _apply(ds: xr.Dataset, m: xr.DataArray) -> xr.Dataset:
     keep = m.any("lead_day")
     sub = ds.sel(init_time=ds["init_time"][keep.values])
     m = m.sel(init_time=sub["init_time"])
@@ -70,6 +81,38 @@ def select(ds: xr.Dataset, name: str) -> xr.Dataset:
     for v in data:
         sub[v] = sub[v].where(m)
     return sub
+
+
+POOL = ("2025-03-01", "2026-02-28")   # training + validation for select_blocked
+BLOCK_DAYS, EVERY, OFFSET = 14, 5, 2
+
+
+def _block(dates) -> np.ndarray:
+    days = (np.asarray(dates, dtype="datetime64[D]") - np.datetime64(POOL[0])).astype(int)
+    return np.floor_divide(days, BLOCK_DAYS)
+
+
+def blocked_mask(ds: xr.Dataset, name: str) -> xr.DataArray:
+    """True for (init_time, lead_day) cases in the blocked train or val split."""
+    if name == "test":
+        return split_mask(ds, "test")
+    start, end = np.datetime64(POOL[0]), np.datetime64(POOL[1]) + np.timedelta64(1, "D")
+    init = ds["init_time"].broadcast_like(ds["valid_date"])
+    valid = ds["valid_date"]
+    in_pool = (init >= start) & (init < end) & (valid >= start) & (valid < end)
+    bi = xr.apply_ufunc(_block, init)
+    bv = xr.apply_ufunc(_block, valid)
+    is_val = lambda b: (b % EVERY) == OFFSET  # noqa: E731
+    if name == "val":
+        return in_pool & is_val(bi) & (bv == bi)
+    if name == "train":
+        return in_pool & ~is_val(bi) & ~is_val(bv)
+    raise ValueError(name)
+
+
+def select_blocked(ds: xr.Dataset, name: str) -> xr.Dataset:
+    """Like `select`, but with the 14-day block validation described above."""
+    return _apply(ds, blocked_mask(ds, name))
 
 
 def test_periods(ds_test: xr.Dataset) -> dict[str, xr.DataArray]:

@@ -137,3 +137,18 @@ def test_seasonal_quantile_mapping_fixes_dry_season_overshoot():
         assert abs(wet(seasonal) / obs - 1) < 0.2
         assert abs(wet(seasonal) - obs) < 0.5 * abs(wet(plain) - obs)
     assert float(seasonal.min()) >= 0
+
+
+def test_blocked_validation_has_no_shared_days_and_covers_the_year(ds):
+    from modeldata import select_blocked
+
+    tr, va = select_blocked(ds, "train"), select_blocked(ds, "val")
+    used = lambda d: set(d["valid_date"].values[d["tp24_era5"].notnull().any(("lat", "lon")).values])  # noqa: E731
+    days_tr, days_va = used(tr), used(va)
+    assert days_va and not (days_tr & days_va)              # no observed day in both
+    months = {int(str(d)[5:7]) for d in days_va}
+    assert {4, 6, 8, 11, 1} <= months                       # spring, monsoon, autumn, winter
+    n_tr, n_va = len(days_tr), len(days_va)
+    assert 0.12 < n_va / (n_tr + n_va) < 0.25               # roughly a fifth held out
+    # the test split is the same whichever validation is used
+    assert select_blocked(ds, "test").identical(select(ds, "test"))
