@@ -1,0 +1,87 @@
+CELL 6, execution 3
+Mounted at /content/drive
+Loading combined temperature dataset...
+611 starts; 1299 country cells; /content/drive/MyDrive/AI651_C4/temperature/data/processed/full_period_offset0/analysis
+<xarray.Dataset> Size: 327MB
+Dimensions:      (init_time: 611, lead_day: 10, lat: 61, lon: 73)
+Coordinates:
+  * init_time    (init_time) datetime64[ns] 5kB 2025-02-28 ... 2026-10-31
+  * lead_day     (lead_day) int16 20B 1 2 3 4 5 6 7 8 9 10
+  * lat          (lat) float64 488B 23.0 23.25 23.5 23.75 ... 37.5 37.75 38.0
+  * lon          (lon) float64 584B 60.0 60.25 60.5 60.75 ... 77.5 77.75 78.0
+    valid_date   (init_time, lead_day) datetime64[ns] 49kB 2025-02-28 ... 202...
+Data variables:
+    tmax_aifs    (init_time, lead_day, lat, lon) float32 109MB 24.12 ... 10.88
+    tmax_ifs_cf  (init_time, lead_day, lat, lon) float32 109MB 23.91 ... 12.46
+    tmax_era5    (init_time, lead_day, lat, lon) float32 109MB 23.15 ... 10.81
+Attributes:
+    schema:                 temperature_full_period_v1
+    day_offset:             0
+    sampling_hours_utc:     00,06,12,18
+    daily_window:           00 UTC inclusive to next 00 UTC exclusive
+    lead_day_definition:    valid_date = init_time + (lead_day - 1 + 0) days
+    country_mask_applied:   false
+    grid:                   23..38N, 60..78E, 0.25 degrees; latitude ascending
+    requested_start:        2025-02-01
+    requested_end:          2026-10-31
+    requested_start_dates:  638
+    complete_start_dates:   611
+    coverage_report:        coverage.csv; missing dates excluded, never filled
+
+
+CELL 6, execution 3
+Coverage table describes excluded source dates; primary scores use complete cases only.
+
+
+CELL 8, execution 4
+Saved raw_forecasts: 320 score rows.
+
+
+CELL 10, execution 5
+Saved with_persistence: 480 score rows.
+
+
+CELL 14, execution 7
+Decoding historical ERA5 (this may take several minutes)...
+Historical climatology and p95 saved.
+<xarray.Dataset> Size: 3MB
+Dimensions:             (month_day: 91, lat: 61, lon: 73)
+Coordinates:
+  * month_day           (month_day) object 728B '04-01' '04-02' ... '06-30'
+  * lat                 (lat) float64 488B 23.0 23.25 23.5 ... 37.5 37.75 38.0
+  * lon                 (lon) float64 584B 60.0 60.25 60.5 ... 77.5 77.75 78.0
+Data variables:
+    climatology_c       (month_day, lat, lon) float32 2MB 27.07 26.95 ... 31.72
+    p95_c               (month_day, lat, lon) float32 2MB 29.7 29.54 ... 37.24
+    historical_samples  (month_day) int64 728B 240 270 300 330 ... 300 270 240
+Attributes:
+    baseline_years:        1991-2020
+    season:                April-June only
+    sampling_hours_utc:    00,06,12,18
+    halfwindow_days:       7
+    edge_handling:         Window clipped at April 1 / June 30; no missing mo...
+    threshold_definition:  pooled local calendar-day window p95; linear quantile
+
+
+CELL 16, execution 8
+Saved amj_with_climatology: 400 score rows.
+
+
+CELL 18, execution 9
+Observed grid-cell spells (not national independent events): 5272
+
+
+CELL 22, execution 11
+Handoff: /content/drive/MyDrive/AI651_C4/temperature/data/processed/full_period_offset0/analysis/training_handoff.json
+Manifest: /content/drive/MyDrive/AI651_C4/temperature/data/processed/full_period_offset0/analysis/tables/training_target_split_manifest.csv
+
+
+CELL 24, execution 12
+Skipped: corrected temperature forecasts not supplied. No training results are claimed.
+
+
+CELL 26, execution 13
+Saved results-based report: /content/drive/MyDrive/AI651_C4/temperature/data/processed/full_period_offset0/analysis/temperature_analysis_progress.pdf
+Report: /content/drive/MyDrive/AI651_C4/temperature/data/processed/full_period_offset0/analysis/temperature_analysis_progress.pdf
+Analysis backup: /content/drive/MyDrive/AI651_C4/temperature/data/processed/full_period_offset0/temperature_analysis_outputs.zip
+All analysis outputs: /content/drive/MyDrive/AI651_C4/temperature/data/processed/full_period_offset0/analysis
