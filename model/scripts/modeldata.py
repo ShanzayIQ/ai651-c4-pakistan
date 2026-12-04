@@ -26,6 +26,8 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from pathlib import Path
+
 from c4.paths import shared_dir
 
 SPLITS = {
@@ -35,14 +37,49 @@ SPLITS = {
 }
 UPGRADE_FIRST_RUN = np.datetime64("2026-05-13")  # same date as rain/scripts/rainlib.py
 
-FILES = {"rain": "rain_aligned_pakistan.zarr"}
-VARS = {"rain": {"aifs": "tp24_aifs", "ifs": "tp24_ifs_cf", "era5": "tp24_era5", "imerg": "tp24_imerg"}}
+# Aligned files in $C4_DATA/shared/ (the first name found is used)
+FILES = {
+    "rain": ["rain_aligned_pakistan.zarr"],
+    "temperature": ["temperature_aligned_pakistan.nc", "temperature_aligned_complete_cases.nc",
+                    "temperature_aligned_pakistan.zarr"],
+}
+VARS = {
+    "rain": {"aifs": "tp24_aifs", "ifs": "tp24_ifs_cf", "era5": "tp24_era5", "imerg": "tp24_imerg"},
+    "temperature": {"aifs": "tmax_aifs", "ifs": "tmax_ifs_cf", "era5": "tmax_era5"},
+}
+UNITS = {"rain": "mm / 24 h", "temperature": "\u00b0C"}
+
+
+def find_aligned(variable: str = "rain", path=None) -> Path:
+    if path:
+        return Path(path)
+    for name in FILES[variable]:
+        p = shared_dir() / name
+        if p.exists():
+            return p
+    raise SystemExit(f"no aligned {variable} file in {shared_dir()}: expected one of {FILES[variable]}")
 
 
 def load_aligned(variable: str = "rain", path=None) -> xr.Dataset:
-    """The aligned file for a variable, in memory (437 MB for rain)."""
-    path = path or shared_dir() / FILES[variable]
-    return xr.open_zarr(path).load()
+    """The aligned file for a variable (Zarr or NetCDF), in memory, in the agreed layout:
+    dims (init_time, lead_day, lat, lon), latitude ascending, a valid_date coordinate."""
+    p = find_aligned(variable, path)
+    ds = xr.open_zarr(p) if (p.suffix == ".zarr" or p.is_dir()) else xr.open_dataset(p)
+    return standardise(ds.load())
+
+
+def standardise(ds: xr.Dataset) -> xr.Dataset:
+    """Accept latitude/longitude names, descending latitude and a missing valid_date."""
+    ds = ds.rename({k: v for k, v in (("latitude", "lat"), ("longitude", "lon")) if k in ds.dims or k in ds.coords})
+    if ds["lat"].values[0] > ds["lat"].values[-1]:
+        ds = ds.sortby("lat")
+    if "valid_date" not in ds.coords and "valid_date" not in ds:
+        # lead_day k covers day k counted from the start date (lead day 1 = start date)
+        offset = (ds["lead_day"].astype("int64") - 1).astype("timedelta64[D]")
+        ds = ds.assign_coords(valid_date=ds["init_time"] + offset)
+    elif "valid_date" in ds.data_vars:
+        ds = ds.set_coords("valid_date")
+    return ds
 
 
 def season_of(dates) -> np.ndarray:

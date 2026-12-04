@@ -3,7 +3,8 @@
 One sample = one forecast start date and lead day: the whole Pakistan box (61 x 73 points,
 padded to 64 x 80 so it halves cleanly twice). Input channels:
 
-    0  log(1 + AIFS rain)              the forecast being corrected
+    0  log(1 + AIFS rain)              the forecast being corrected (temperature:
+                                       (AIFS daily maximum - 25 C) / 10)
     1  lead day / 10                   corrections differ with lead time
     2  sin(day of year), 3 cos(...)    of the valid date: the season
     4  elevation / 1000 m              ERA5 orography (terrain, H1)
@@ -13,8 +14,8 @@ padded to 64 x 80 so it halves cleanly twice). Input channels:
                                        the physics model, which forecasts heavy-rain days
                                        at closer to the right frequency
 
-Output: one map, the residual r. The corrected forecast is max(AIFS + r, 0), so rain is
-never negative. The last layer starts at zero, so an untrained network returns raw AIFS.
+Output: one map, the residual r. The corrected rain is max(AIFS + r, 0), so rain is
+never negative; corrected temperature is simply AIFS + r. The last layer starts at zero, so an untrained network returns raw AIFS.
 
 The network is shared by every grid point and season. That is the point of it: the
 per-point, per-season baselines had to learn each place and season from its own few wet
@@ -87,7 +88,10 @@ def n_parameters(model: nn.Module) -> int:
 class Inputs:
     """Builds input tensors batch by batch, so only the rain maps are held per sample."""
 
-    def __init__(self, lat, lon, elevation, land_sea, use_ifs: bool = False):
+    def __init__(self, lat, lon, elevation, land_sea, use_ifs: bool = False, variable: str = "rain"):
+        if variable not in ("rain", "temperature"):
+            raise ValueError(variable)
+        self.variable = variable
         self.ny, self.nx = len(lat), len(lon)
         self.use_ifs = use_ifs
         self.n_channels = N_CHANNELS + (1 if use_ifs else 0)
@@ -100,6 +104,12 @@ class Inputs:
             np.repeat(lo[None, :], self.ny, 0),
         ]).astype("float32")
         self.static = torch.from_numpy(np.nan_to_num(static))
+
+    def scale(self, x: torch.Tensor) -> torch.Tensor:
+        """Bring a forecast field to roughly unit size for the network."""
+        if self.variable == "rain":
+            return torch.log1p(x.clamp(min=0))
+        return (x - 25.0) / 10.0
 
     def pad(self, t: torch.Tensor) -> torch.Tensor:
         """Pad the last two dims to PAD_TO by repeating the edge."""
@@ -116,18 +126,18 @@ class Inputs:
         ang = 2 * np.pi * doy / 365.25
         scalars = torch.stack([lead / 10.0, torch.sin(ang), torch.cos(ang)], 1)   # (B, 3)
         maps = scalars[:, :, None, None].expand(b, 3, self.ny, self.nx)
-        parts = [torch.log1p(aifs.clamp(min=0))[:, None], maps, self.static[None].expand(b, -1, -1, -1)]
+        parts = [self.scale(aifs)[:, None], maps, self.static[None].expand(b, -1, -1, -1)]
         if self.use_ifs:
             if ifs is None:
                 raise ValueError("these inputs need the IFS forecast")
-            parts.append(torch.log1p(ifs.clamp(min=0))[:, None])
+            parts.append(self.scale(ifs)[:, None])
         return self.pad(torch.cat(parts, 1))
 
 
 def correct(model: nn.Module, inputs: Inputs, aifs, lead, doy, ifs=None) -> torch.Tensor:
-    """Corrected rain (B, ny, nx) = max(AIFS + predicted residual, 0)."""
+    """Corrected forecast (B, ny, nx) = AIFS + predicted residual (rain: floored at 0)."""
     r = inputs.crop(model(inputs.build(aifs, lead, doy, ifs)))
-    return torch.relu(aifs + r)
+    return torch.relu(aifs + r) if inputs.variable == "rain" else aifs + r
 
 
 # ----------------------------------------------------------------------------- loss
@@ -150,6 +160,8 @@ def rain_loss(pred, obs, kind: str = "quantile", tau: float = 0.5,
         w = 1.0 + heavy_weight * (o >= heavy_mm).float()
     elif weighting == "amount":
         w = 1.0 + o.clamp(min=0) / scale
+    elif weighting == "none":
+        w = torch.ones_like(o)
     else:
         raise ValueError(weighting)
     w = w * valid.float()

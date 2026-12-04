@@ -152,3 +152,48 @@ def test_blocked_validation_has_no_shared_days_and_covers_the_year(ds):
     assert 0.12 < n_va / (n_tr + n_va) < 0.25               # roughly a fifth held out
     # the test split is the same whichever validation is used
     assert select_blocked(ds, "test").identical(select(ds, "test"))
+
+
+def fake_temperature(step=1.0, seed=0, aifs_offset=-1.5):
+    """Daily maximum temperature in Namra's combined layout (latitude/longitude names).
+    AIFS is too cold by `aifs_offset` everywhere, plus noise growing with lead day."""
+    rng = np.random.default_rng(seed)
+    init = pd.date_range("2025-02-28", "2026-10-31", freq="D")
+    lead = np.arange(1, 11)
+    lat = np.arange(38.0, 23.0 - 1e-9, -step)          # descending, to test the loader
+    lon = np.arange(60.0, 78.0 + 1e-9, step)
+    days = pd.date_range(init[0], init[-1] + pd.Timedelta(days=9), freq="D")
+    season = np.sin(2 * np.pi * (days.dayofyear.values - 105) / 365.25)
+    hot_south = (38.0 - lat)[:, None] / 15.0 * np.ones(lon.size)
+    obs_day = (28 + 12 * season[:, None, None] + 6 * hot_south[None]
+               + 2.0 * rng.standard_normal((days.size, lat.size, lon.size)))
+    valid = init.values[:, None] + (lead - 1).astype("timedelta64[D]")[None, :]
+    vidx = ((valid - days.values[0]) / np.timedelta64(1, "D")).astype(int)
+    era5 = obs_day[vidx]
+    noise = 0.3 * lead[None, :, None, None] * rng.standard_normal(era5.shape)
+    dims = ("init_time", "lead_day", "latitude", "longitude")
+    f = lambda a: (dims, a.astype("float32"))  # noqa: E731
+    return xr.Dataset({"tmax_aifs": f(era5 + aifs_offset + noise), "tmax_era5": f(era5),
+                       "tmax_ifs_cf": f(era5 + 0.5 + noise)},
+                      coords={"init_time": init.values, "lead_day": lead, "latitude": lat, "longitude": lon,
+                              "valid_date": (("init_time", "lead_day"), valid)},
+                      attrs={"units": "degC"})
+
+
+def test_temperature_loader_and_baselines(tmp_path):
+    from baselines import AdditiveBias
+    from modeldata import load_aligned
+
+    p = tmp_path / "temperature_aligned_complete_cases.nc"
+    fake_temperature().to_netcdf(p)
+    ds = load_aligned("temperature", p)
+    assert {"lat", "lon"} <= set(ds.dims) and ds["lat"].values[0] < ds["lat"].values[-1]
+    train, test = select(ds, "train"), select(ds, "test")
+    ab = AdditiveBias().fit(train, "tmax_aifs", "tmax_era5")
+    assert abs(float(ab.offset.median()) - 1.5) < 0.2               # learns the +1.5 C fix
+    corr = ab.apply(test, "tmax_aifs")
+    assert abs(float((corr - test["tmax_era5"]).mean())) < 0.2
+    qm = QuantileMapping(bounded=False).fit(train, "tmax_aifs", "tmax_era5")
+    q = qm.apply(test, "tmax_aifs")
+    assert float(q.min()) < 0 or float(test["tmax_era5"].min()) >= 0   # no floor at zero
+    assert abs(float((q - test["tmax_era5"]).mean())) < abs(float((test["tmax_aifs"] - test["tmax_era5"]).mean()))

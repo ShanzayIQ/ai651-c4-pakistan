@@ -103,3 +103,23 @@ def test_settings_tags_do_not_collide():
     tags = [script.settings_tag(argparse.Namespace(**{**base, **v}))[0] for v in variants]
     assert tags[0] == "unet_quantile" and tags[1] == "unet_quantile_heavy20x"   # earlier runs keep their names
     assert len(set(tags)) == len(tags)
+
+
+def test_temperature_unet_learns_a_cold_bias(tmp_path):
+    from modeldata import standardise
+    from test_baselines import fake_temperature
+
+    ds = standardise(fake_temperature(aifs_offset=-2.0))
+    ny, nx = ds.sizes["lat"], ds.sizes["lon"]
+    inp = Inputs(ds["lat"].values, ds["lon"].values, np.zeros((ny, nx)), np.ones((ny, nx)), variable="temperature")
+    tr = script.cases(select(ds, "train"), "tmax_aifs", "tmax_era5")
+    va = script.cases(select(ds, "val"), "tmax_aifs", "tmax_era5")
+    # untrained = raw AIFS, and temperature is not floored at zero
+    fc, _, lead, doy, _ = script.as_tensors(va, slice(0, 4))
+    assert torch.allclose(correct(UNet2(), inp, fc - 50, lead, doy), fc - 50)
+    torch.manual_seed(0)
+    model = UNet2(base=8)
+    kw = {"kind": "mse", "weighting": "none"}
+    before = script.evaluate(model, inp, va, kw)
+    script.train(model, inp, tr, va, kw, epochs=3, patience=3, batch=32, lr=3e-3, seed=0)
+    assert script.evaluate(model, inp, va, kw) < 0.6 * before
