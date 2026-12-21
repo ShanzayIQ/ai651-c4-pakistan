@@ -1,4 +1,0 @@
-# Plot regeneration dependencies
-numpy
-pandas
-matplotlib
