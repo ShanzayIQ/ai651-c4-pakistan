@@ -1,0 +1,22 @@
+# Training/scoring environment for the lab PC (no download tools). PyTorch is installed
+# separately with pip from download.pytorch.org (CUDA 12.x build for driver 527.56).
+name: c4train
+channels: [conda-forge]
+dependencies:
+  - python=3.11
+  - numpy
+  - pandas
+  - scipy
+  - xarray
+  - dask
+  - zarr>=3
+  - netcdf4
+  - h5netcdf
+  - regionmask
+  - geopandas
+  - shapely>=2
+  - pooch
+  - matplotlib
+  - pytest
+  - tabulate
+  - pip
