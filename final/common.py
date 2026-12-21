@@ -30,7 +30,12 @@ for p in (str(MODEL_SCRIPTS), str(REPO / "src")):
 from c4.paths import processed_dir, shared_dir  # noqa: E402
 
 RESULTS = REPO / "results" / "final"
-TEMP_P95_DEFAULT = REPO / "temperature" / "temperature" / "results" / "derived" / "historical_amj_climatology_p95.nc"
+# P1's 1991-2020 April-June Tmax p95 file: old location (main before 21 Dec) or the tidied one
+_TEMP_P95_CANDIDATES = [
+    REPO / "temperature" / "results" / "derived" / "historical_amj_climatology_p95.nc",
+    REPO / "temperature" / "temperature" / "results" / "derived" / "historical_amj_climatology_p95.nc",
+]
+TEMP_P95_DEFAULT = next((p for p in _TEMP_P95_CANDIDATES if p.exists()), _TEMP_P95_CANDIDATES[-1])
 RAIN_P95_1991_2020 = "tp24_p95wet_era5_pakistan_1991-2020.nc"
 RAIN_P95_PROVISIONAL = "tp24_p95wet_era5_pakistan_provisional.nc"
 

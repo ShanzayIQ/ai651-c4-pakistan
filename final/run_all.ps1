@@ -49,9 +49,23 @@ switch ($Step) {
     Run "compare" @("final\compare.py", "--variable", "rain", "--obs", "era5")
     Run "compare" @("final\compare.py", "--variable", "rain", "--obs", "imerg")
   }
+  "hiersmoke" {
+    Run "hier" @("-m", "pytest", "-q", "final\tests")
+    Run "hier" @("final\train_gnn.py", "--arch", "hier", "--variable", "temperature", "--inputs", "aifs+ifs", "--epochs", "1", "--limit", "64", "--device", $Dev)
+  }
+  "hiertemp" {
+    foreach ($s in 0, 1, 2) {
+      Run "hiertemp" @("final\train_gnn.py", "--arch", "hier", "--variable", "temperature", "--inputs", "aifs+ifs", "--seed", "$s", "--device", $Dev)
+      Run "hiertemp" @("final\train_gnn.py", "--arch", "hier", "--variable", "temperature", "--seed", "$s", "--device", $Dev)
+    }
+  }
+  "hierrain" {
+    foreach ($s in 0, 1, 2) { Run "hierrain" @("final\train_gnn.py", "--arch", "hier", "--variable", "rain", "--seed", "$s", "--device", $Dev) }
+    Run "hierrain" @("final\train_gnn.py", "--arch", "hier", "--variable", "rain", "--head", "quantile", "--device", $Dev)
+  }
   "extra" {
     Run "extra" @("final\train_gnn.py", "--variable", "temperature", "--inputs", "aifs+ifs", "--k", "16", "--device", $Dev)
     Run "extra" @("final\train_gnn.py", "--variable", "rain", "--k", "16", "--device", $Dev)
   }
-  default { Write-Host "usage: final\run_all.ps1 {check|export|temp|rain|dist|compare|extra}"; exit 1 }
+  default { Write-Host "usage: final\run_all.ps1 {check|export|temp|rain|dist|hiersmoke|hiertemp|hierrain|compare|extra}"; exit 1 }
 }

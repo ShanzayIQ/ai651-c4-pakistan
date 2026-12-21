@@ -82,7 +82,11 @@ def node_inputs(inputs, aifs, lead, doy, ifs=None) -> torch.Tensor:
 
 def corrected(model: GridGNN, inputs, graph_t: dict, aifs, lead, doy, ifs=None) -> torch.Tensor:
     """Point head: (B, ny, nx). Quantile head: (B, Q, ny, nx), monotone in Q."""
-    out = model(node_inputs(inputs, aifs, lead, doy, ifs), graph_t["nbr"], graph_t["edge"])  # (B, N, Q)
+    x = node_inputs(inputs, aifs, lead, doy, ifs)
+    if getattr(model, "takes_graph_dict", False):        # hgnn.HierGNN
+        out = model(x, graph_t)                          # (B, N, Q)
+    else:
+        out = model(x, graph_t["nbr"], graph_t["edge"])  # (B, N, Q)
     b = aifs.shape[0]
     ny, nx = aifs.shape[-2:]
     out = out.transpose(1, 2).reshape(b, model.n_out, ny, nx)

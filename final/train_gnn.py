@@ -42,16 +42,19 @@ import xarray as xr  # noqa: E402
 
 from gnn import GridGNN, corrected, n_parameters, quantile_loss  # noqa: E402
 from graph import build_graph  # noqa: E402
+from hgnn import HierGNN  # noqa: E402
+from hgraph import build_hgraph  # noqa: E402
 
 DEFAULT_TAUS = "0.05,0.1,0.25,0.5,0.75,0.9,0.95,0.99"
 
 
 def settings_tag(a) -> tuple[str, str]:
     prefix = "temp_" if a.variable == "temperature" else ""
+    net = "hgnn" if getattr(a, "arch", "flat") == "hier" else "gnn"
     if a.head == "quantile":
-        tag, label = f"{prefix}gnn_mq", ["multi-quantile"]
+        tag, label = f"{prefix}{net}_mq", ["multi-quantile"]
     else:
-        tag, label = f"{prefix}gnn_{a.loss}", [a.loss]
+        tag, label = f"{prefix}{net}_{a.loss}", [a.loss]
     if a.weighting == "amount":
         tag += f"_amount{a.weight_scale:g}mm"
         label.append(f"amount/{a.weight_scale:g}mm")
@@ -64,10 +67,15 @@ def settings_tag(a) -> tuple[str, str]:
     if a.head == "point" and a.loss == "quantile" and a.tau != 0.5:
         tag += f"_tau{a.tau:g}"
         label.append(f"tau {a.tau:g}")
-    for flag, default, short in ((a.k, 8, "k"), (a.hidden, 64, "h"), (a.layers, 3, "L")):
+    flags = [(a.k, 8, "k"), (a.hidden, 64, "h")]
+    if net == "gnn":
+        flags.append((a.layers, 3, "L"))
+    else:
+        flags += [(a.mesh_deg, 1.0, "mesh"), (a.proc_layers, 4, "P"), (a.local_layers, 1, "loc"), (a.k_enc, 24, "kenc")]
+    for flag, default, short in flags:
         if flag != default:
-            tag += f"_{short}{flag}"
-            label.append(f"{short}={flag}")
+            tag += f"_{short}{flag:g}" if isinstance(flag, float) else f"_{short}{flag}"
+            label.append(f"{short}={flag:g}" if isinstance(flag, float) else f"{short}={flag}")
     if a.limit:
         tag += f"_SMOKE{a.limit}"
         label.append("SMOKE TEST")
@@ -102,7 +110,13 @@ def main(argv=None) -> None:
     p.add_argument("--inputs", choices=["aifs", "aifs+ifs"], default="aifs")
     p.add_argument("--k", type=int, default=8, help="neighbours per node")
     p.add_argument("--hidden", type=int, default=64)
-    p.add_argument("--layers", type=int, default=3)
+    p.add_argument("--layers", type=int, default=3, help="flat GNN: message-passing layers")
+    p.add_argument("--arch", choices=["flat", "hier"], default="flat",
+                   help="flat: k-NN grid graph (the proposal's design); hier: two-level grid -> 1 deg mesh -> grid")
+    p.add_argument("--mesh-deg", type=float, default=1.0, help="hier: mesh spacing in degrees")
+    p.add_argument("--proc-layers", type=int, default=4, help="hier: message-passing layers on the mesh")
+    p.add_argument("--local-layers", type=int, default=1, help="hier: final layers on the grid graph")
+    p.add_argument("--k-enc", type=int, default=24, help="hier: grid points sending to each mesh node")
     p.add_argument("--epochs", type=int, default=40)
     p.add_argument("--patience", type=int, default=8)
     p.add_argument("--batch", type=int, default=16)
@@ -124,7 +138,7 @@ def main(argv=None) -> None:
     from unet import Inputs, rain_loss
 
     tag, label = settings_tag(a)
-    method = f"AIFS + GNN ({label})"
+    method = f"AIFS + {'two-level GNN' if a.arch == 'hier' else 'GNN'} ({label})"
     out = common.RESULTS
     (out / "training").mkdir(parents=True, exist_ok=True)
     wdir = common.processed_dir("final", "weights")
@@ -143,18 +157,35 @@ def main(argv=None) -> None:
 
     inputs = Inputs(ds["lat"].values, ds["lon"].values, elev, lsm, use_ifs=extra is not None, variable=a.variable)
     inputs.static = inputs.static.to(device)
-    cache = common.processed_dir("final") / f"graph_k{a.k}_{ds.sizes['lat']}x{ds.sizes['lon']}.npz"
-    g = build_graph(ds["lat"].values, ds["lon"].values, elev, lsm, k=a.k, cache=cache)
-    gt = {"nbr": torch.from_numpy(g["nbr"]).to(device), "edge": torch.from_numpy(g["edge"]).to(device)}
+    shape = f"{ds.sizes['lat']}x{ds.sizes['lon']}"
+    if a.arch == "flat":
+        cache = common.processed_dir("final") / f"graph_k{a.k}_{shape}.npz"
+        g = build_graph(ds["lat"].values, ds["lon"].values, elev, lsm, k=a.k, cache=cache)
+        g = {"nbr": g["nbr"], "edge": g["edge"]}
+    else:
+        cache = common.processed_dir("final") / f"hgraph_mesh{a.mesh_deg:g}_kenc{a.k_enc}_k{a.k}_{shape}.npz"
+        g = build_hgraph(ds["lat"].values, ds["lon"].values, elev, lsm, mesh_deg=a.mesh_deg, k_enc=a.k_enc,
+                         k_local=a.k, cache=cache)
+        g = {k_: x for k_, x in g.items() if k_ != "mesh_shape"}
+    gt = {k_: torch.from_numpy(np.ascontiguousarray(x)).to(device) for k_, x in g.items()}
 
     tl = [round(float(t), 6) for t in a.taus.split(",")] if a.head == "quantile" else []
     taus = torch.tensor(tl, device=device) if tl else None
     if taus is not None and not torch.all(taus[1:] > taus[:-1]):
         raise SystemExit("--taus must be increasing")
-    model = GridGNN(c_in=inputs.n_channels, e_in=g["edge"].shape[-1], hidden=a.hidden, layers=a.layers,
-                    n_out=1 if taus is None else len(taus)).to(device)
-    print(f"  GNN: {n_parameters(model):,} parameters, {inputs.n_channels} node inputs, k={a.k}, "
-          f"{g['nbr'].size:,} edges")
+    n_out = 1 if taus is None else len(taus)
+    if a.arch == "flat":
+        model = GridGNN(c_in=inputs.n_channels, e_in=g["edge"].shape[-1], hidden=a.hidden, layers=a.layers,
+                        n_out=n_out).to(device)
+        print(f"  GNN: {n_parameters(model):,} parameters, {inputs.n_channels} node inputs, k={a.k}, "
+              f"{g['nbr'].size:,} edges")
+    else:
+        model = HierGNN(c_in=inputs.n_channels, e_in=g["edge"].shape[-1], hidden=a.hidden,
+                        proc_layers=a.proc_layers, local_layers=a.local_layers, n_out=n_out).to(device)
+        print(f"  two-level GNN: {n_parameters(model):,} parameters, {g['mesh_static'].shape[0]} mesh nodes "
+              f"({a.mesh_deg:g} deg), {a.proc_layers} mesh layers, {a.local_layers} grid layer(s), "
+              f"edges: enc {g['enc_nbr'].size:,}, mesh {g['mesh_nbr'].size:,}, dec {g['dec_nbr'].size:,}, "
+              f"grid {g['nbr'].size:,}")
 
     loss_kw = {"kind": a.loss, "tau": a.tau, "heavy_mm": a.heavy_mm, "heavy_weight": a.heavy_weight,
                "weighting": a.weighting, "scale": a.weight_scale}
@@ -273,7 +304,7 @@ def main(argv=None) -> None:
     print("\nVALIDATION, Pakistan, all validation cases pooled, vs ERA5:")
     print(val.set_index("method").round(3).to_string())
 
-    row = {"tag": tag, "variable": a.variable, "head": a.head, "loss": a.loss if taus is None else "multi-pinball",
+    row = {"tag": tag, "arch": a.arch, "variable": a.variable, "head": a.head, "loss": a.loss if taus is None else "multi-pinball",
            "weighting": a.weighting, "inputs": a.inputs, "k": a.k, "hidden": a.hidden, "layers": a.layers,
            "seed": a.seed, "chosen_quantile": chosen, "best_epoch": best_epoch, "epochs_run": len(log),
            "n_parameters": n_parameters(model), "train_minutes": round(info["train_minutes"], 2),
