@@ -47,6 +47,7 @@ PAIRS = {
         ("unet_quantile_amount10mm", "linear_scaling"), ("gnn_quantile_amount10mm", "linear_scaling"),
         ("hgnn_quantile_amount10mm", "linear_scaling"), ("gnn_mq_amount10mm", "gnn_quantile_amount10mm"),
         ("hgnn_mq_amount10mm", "hgnn_quantile_amount10mm"),
+        ("gnn_mq_amount10mm", "unet_mq_amount10mm"), ("unet_mq_amount10mm", "unet_quantile_amount10mm"),
     ],
 }
 N_BOOT, BLOCK = 1000, 5

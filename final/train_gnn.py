@@ -7,6 +7,7 @@
     python final/train_gnn.py --variable rain --head quantile             # distributional (8 quantiles)
     python final/train_gnn.py ... --seed 1                                # more seeds
     python final/train_gnn.py ... --epochs 1 --limit 64                   # smoke test (seconds)
+    python final/train_gnn.py --arch unet --variable rain --head quantile # U-Net, same 8-quantile head
 
 Everything that is not the network is taken from the U-Net pipeline unchanged, so the two are
 compared fairly: the aligned files and splits (model/scripts/modeldata.py: training Mar 2025 -
@@ -44,13 +45,15 @@ from gnn import GridGNN, corrected, n_parameters, quantile_loss  # noqa: E402
 from graph import build_graph  # noqa: E402
 from hgnn import HierGNN  # noqa: E402
 from hgraph import build_hgraph  # noqa: E402
+from unetq import UNetQ  # noqa: E402
 
 DEFAULT_TAUS = "0.05,0.1,0.25,0.5,0.75,0.9,0.95,0.99"
 
 
 def settings_tag(a) -> tuple[str, str]:
     prefix = "temp_" if a.variable == "temperature" else ""
-    net = "hgnn" if getattr(a, "arch", "flat") == "hier" else "gnn"
+    arch = getattr(a, "arch", "flat")
+    net = {"hier": "hgnn", "unet": "unet"}.get(arch, "gnn")
     if a.head == "quantile":
         tag, label = f"{prefix}{net}_mq", ["multi-quantile"]
     else:
@@ -67,8 +70,10 @@ def settings_tag(a) -> tuple[str, str]:
     if a.head == "point" and a.loss == "quantile" and a.tau != 0.5:
         tag += f"_tau{a.tau:g}"
         label.append(f"tau {a.tau:g}")
-    flags = [(a.k, 8, "k"), (a.hidden, 64, "h")]
-    if net == "gnn":
+    flags = [] if net == "unet" else [(a.k, 8, "k"), (a.hidden, 64, "h")]
+    if net == "unet":
+        flags.append((a.base, 16, "b"))
+    elif net == "gnn":
         flags.append((a.layers, 3, "L"))
     else:
         flags += [(a.mesh_deg, 1.0, "mesh"), (a.proc_layers, 4, "P"), (a.local_layers, 1, "loc"), (a.k_enc, 24, "kenc")]
@@ -111,8 +116,10 @@ def main(argv=None) -> None:
     p.add_argument("--k", type=int, default=8, help="neighbours per node")
     p.add_argument("--hidden", type=int, default=64)
     p.add_argument("--layers", type=int, default=3, help="flat GNN: message-passing layers")
-    p.add_argument("--arch", choices=["flat", "hier"], default="flat",
-                   help="flat: k-NN grid graph (the proposal's design); hier: two-level grid -> 1 deg mesh -> grid")
+    p.add_argument("--arch", choices=["flat", "hier", "unet"], default="flat",
+                   help="flat: k-NN grid graph (the proposal's design); hier: two-level grid -> 1 deg mesh -> grid; "
+                        "unet: the mid-project U-Net architecture (quantile head only)")
+    p.add_argument("--base", type=int, default=16, help="unet: base channels (16 as in the mid-project U-Net)")
     p.add_argument("--mesh-deg", type=float, default=1.0, help="hier: mesh spacing in degrees")
     p.add_argument("--proc-layers", type=int, default=4, help="hier: message-passing layers on the mesh")
     p.add_argument("--local-layers", type=int, default=1, help="hier: final layers on the grid graph")
@@ -128,6 +135,9 @@ def main(argv=None) -> None:
     rain = a.variable == "rain"
     if a.head == "quantile" and not rain:
         raise SystemExit("the quantile head is for rain only")
+    if a.arch == "unet" and a.head != "quantile":
+        raise SystemExit("--arch unet is for the quantile head only: point U-Nets are the saved mid-project runs "
+                         "(export_existing.py), and retraining one here would overwrite their predictions")
     a.loss = a.loss or ("quantile" if rain else "mse")
     a.weighting = a.weighting or ("amount" if rain else "none")
 
@@ -138,7 +148,7 @@ def main(argv=None) -> None:
     from unet import Inputs, rain_loss
 
     tag, label = settings_tag(a)
-    method = f"AIFS + {'two-level GNN' if a.arch == 'hier' else 'GNN'} ({label})"
+    method = f"AIFS + {({'hier': 'two-level GNN', 'unet': 'U-Net'}).get(a.arch, 'GNN')} ({label})"
     out = common.RESULTS
     (out / "training").mkdir(parents=True, exist_ok=True)
     wdir = common.processed_dir("final", "weights")
@@ -158,7 +168,9 @@ def main(argv=None) -> None:
     inputs = Inputs(ds["lat"].values, ds["lon"].values, elev, lsm, use_ifs=extra is not None, variable=a.variable)
     inputs.static = inputs.static.to(device)
     shape = f"{ds.sizes['lat']}x{ds.sizes['lon']}"
-    if a.arch == "flat":
+    if a.arch == "unet":
+        g = {}
+    elif a.arch == "flat":
         cache = common.processed_dir("final") / f"graph_k{a.k}_{shape}.npz"
         g = build_graph(ds["lat"].values, ds["lon"].values, elev, lsm, k=a.k, cache=cache)
         g = {"nbr": g["nbr"], "edge": g["edge"]}
@@ -174,7 +186,12 @@ def main(argv=None) -> None:
     if taus is not None and not torch.all(taus[1:] > taus[:-1]):
         raise SystemExit("--taus must be increasing")
     n_out = 1 if taus is None else len(taus)
-    if a.arch == "flat":
+    if a.arch == "unet":
+        model = UNetQ(c_in=inputs.n_channels, ny=ds.sizes["lat"], nx=ds.sizes["lon"], base=a.base,
+                      n_out=n_out).to(device)
+        print(f"  U-Net: {n_parameters(model):,} parameters, {inputs.n_channels} input channels, base {a.base}, "
+              f"{n_out} output maps")
+    elif a.arch == "flat":
         model = GridGNN(c_in=inputs.n_channels, e_in=g["edge"].shape[-1], hidden=a.hidden, layers=a.layers,
                         n_out=n_out).to(device)
         print(f"  GNN: {n_parameters(model):,} parameters, {inputs.n_channels} node inputs, k={a.k}, "

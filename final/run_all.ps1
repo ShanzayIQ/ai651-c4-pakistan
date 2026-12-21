@@ -1,6 +1,6 @@
 # Windows version of run_all.sh. From the repo root, env active, C4_DATA set:
 #   powershell -ExecutionPolicy Bypass -File final\run_all.ps1 check
-#   ... export | temp | rain | dist | compare | extra
+#   ... export | temp | rain | dist | unetq | compare | extra
 # Logs: $env:C4_DATA\final_logs\<step>.log ; a failed run is reported and the next one starts.
 param([string]$Step = "")
 Set-Location (Split-Path -Parent $PSScriptRoot)
@@ -67,5 +67,9 @@ switch ($Step) {
     Run "extra" @("final\train_gnn.py", "--variable", "temperature", "--inputs", "aifs+ifs", "--k", "16", "--device", $Dev)
     Run "extra" @("final\train_gnn.py", "--variable", "rain", "--k", "16", "--device", $Dev)
   }
-  default { Write-Host "usage: final\run_all.ps1 {check|export|temp|rain|dist|hiersmoke|hiertemp|hierrain|compare|extra}"; exit 1 }
+  "unetq" {
+    Run "unetq" @("final\train_gnn.py", "--arch", "unet", "--variable", "rain", "--head", "quantile", "--epochs", "1", "--limit", "64", "--device", $Dev)
+    foreach ($s in 0, 1, 2) { Run "unetq" @("final\train_gnn.py", "--arch", "unet", "--variable", "rain", "--head", "quantile", "--seed", "$s", "--device", $Dev) }
+  }
+  default { Write-Host "usage: final\run_all.ps1 {check|export|temp|rain|dist|hiersmoke|hiertemp|hierrain|unetq|compare|extra}"; exit 1 }
 }
