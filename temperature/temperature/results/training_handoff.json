@@ -1,0 +1,22 @@
+{
+  "splits": {
+    "train": [
+      "2025-03-01",
+      "2026-01-31"
+    ],
+    "validation": [
+      "2026-02-01",
+      "2026-02-28"
+    ],
+    "test": [
+      "2026-03-01",
+      "2026-09-30"
+    ]
+  },
+  "target": "tmax_era5 (00/06/12/18 UTC sampled Tmax)",
+  "residual": "tmax_era5 - tmax_aifs",
+  "normalization": "fit on training targets/features only",
+  "lead_convention": "lead day 1 = initialization date",
+  "multi_lead_models": "A window with targets from multiple splits must be excluded or target losses masked by split.",
+  "rain_alignment": "Verify actual rainfall init_time/lead_day/valid_date and spatial coordinate arrays before merging."
+}

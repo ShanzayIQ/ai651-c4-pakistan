@@ -1,0 +1,214 @@
+{
+  "source_analysis_notebook_sha256": "e41fc2fd132daa990a38af90b041cd0287be4e621f9e365737414ee3b11fcc59",
+  "source_analysis_archive_sha256": "3eef33b1ce305eb625a1085e27a9d3b9f5f399e7c9ba5fa23be21e85cea6b71b",
+  "analysis_archive_outputs_copied_byte_for_byte": [
+    "results/training_handoff.json",
+    "results/temperature_analysis_progress.pdf",
+    "results/tables/raw_forecasts_scores.csv",
+    "results/tables/raw_forecasts_per_case.csv",
+    "results/tables/with_persistence_scores.csv",
+    "results/tables/with_persistence_per_case.csv",
+    "results/tables/era5_sampling_gap_daily.csv",
+    "results/tables/era5_sampling_gap_by_season.csv",
+    "results/tables/historical_missing_hours.csv",
+    "results/tables/amj_with_climatology_scores.csv",
+    "results/tables/amj_with_climatology_per_case.csv",
+    "results/tables/observed_amj_heatwave_gridcell_spells.csv",
+    "results/tables/heatwave_3day_window_scores.csv",
+    "results/tables/test_rmse_difference_block_bootstrap.csv",
+    "results/tables/training_target_split_manifest.csv",
+    "results/tables/training_split_counts.csv",
+    "results/figures/raw_forecasts_all.png",
+    "results/figures/raw_forecasts_test.png",
+    "results/figures/with_persistence_all.png",
+    "results/figures/with_persistence_test.png",
+    "results/figures/amj_with_climatology_all.png",
+    "results/figures/amj_with_climatology_test.png",
+    "results/figures/test_bias_maps.png",
+    "results/derived/historical_amj_climatology_p95.nc",
+    "results/derived/test_error_maps.nc"
+  ],
+  "verified_csv_rows": {
+    "observed_amj_heatwave_gridcell_spells.csv": 5272,
+    "with_persistence_per_case.csv": 18330,
+    "era5_sampling_gap_daily.csv": 647,
+    "with_persistence_scores.csv": 480,
+    "historical_missing_hours.csv": 0,
+    "era5_sampling_gap_by_season.csv": 4,
+    "heatwave_3day_window_scores.csv": 96,
+    "test_rmse_difference_block_bootstrap.csv": 10,
+    "training_split_counts.csv": 40,
+    "raw_forecasts_scores.csv": 320,
+    "raw_forecasts_per_case.csv": 12220,
+    "amj_with_climatology_scores.csv": 400,
+    "training_target_split_manifest.csv": 6110,
+    "amj_with_climatology_per_case.csv": 24440
+  },
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 127,
+      "sha256": "e9336d7b807ed4eecfd5679785c2a622cac7bb026986887d0c23f0452e50f593"
+    },
+    {
+      "path": "README.md",
+      "bytes": 6688,
+      "sha256": "eb5789629ec7fde06837d8cc28c61578c55562dde1c94da6315e4d9f4b89257c"
+    },
+    {
+      "path": "notebooks/AI651_C4_Temperature_Analysis.ipynb",
+      "bytes": 774337,
+      "sha256": "39528dbfc2428e756a438a1496f3d270b0ec40012f4b7adefefa1006a1d223f9"
+    },
+    {
+      "path": "notebooks/AIFS_Pakistan_Temperature_Full_Period_Clean.ipynb",
+      "bytes": 15968047,
+      "sha256": "fde50c86e6be5f8279f02cfdbdf519aaec95d1a9e3e52e936c733d1d48ccd0c7"
+    },
+    {
+      "path": "requirements.txt",
+      "bytes": 165,
+      "sha256": "65fbc147c6fbe62727b918982d346e0c6804f95b64004c4eaa0b218dbcb7c5b5"
+    },
+    {
+      "path": "results/derived/historical_amj_climatology_p95.nc",
+      "bytes": 2214294,
+      "sha256": "1d57e6a8b3d7598737ef1baf15aa65e985a946173a9f2a18f06ea3bb3012fa0e"
+    },
+    {
+      "path": "results/derived/test_error_maps.nc",
+      "bytes": 595731,
+      "sha256": "fc32f31381dc2aeca6eb6b1981f623d88d8df8364e062213555ae95ef5947d11"
+    },
+    {
+      "path": "results/execution_log.txt",
+      "bytes": 3910,
+      "sha256": "19eee9b85db69e631336d05720ca8a65c642d3ac028ba50aed3205c4441f680e"
+    },
+    {
+      "path": "results/figures/amj_with_climatology_all.png",
+      "bytes": 128675,
+      "sha256": "2b97662458875674e62f54e9eaf3f339cf16bc7d4df4d6c07ba0ad3abc608379"
+    },
+    {
+      "path": "results/figures/amj_with_climatology_test.png",
+      "bytes": 129062,
+      "sha256": "3ebbd9a34befccdfce3ffa8c905d41ac90cd81cb9eee2e256fa2f331f004d493"
+    },
+    {
+      "path": "results/figures/raw_forecasts_all.png",
+      "bytes": 94139,
+      "sha256": "f2a7c64961b666a25addb4435aa87e2ffbad682a009a76741ae88137b3a58f50"
+    },
+    {
+      "path": "results/figures/raw_forecasts_test.png",
+      "bytes": 95752,
+      "sha256": "27dde14811cb3d6fe7bf35aa6c90ec8911c236a345c9e09f7d2228929497b7fc"
+    },
+    {
+      "path": "results/figures/test_bias_maps.png",
+      "bytes": 107573,
+      "sha256": "558babb4fb82e8b5c0cee181afc71a30280e903b4e43c9c3ad68aff754a3b5ee"
+    },
+    {
+      "path": "results/figures/with_persistence_all.png",
+      "bytes": 107006,
+      "sha256": "cc46b61e221cfda01e31c3e17d10f3073792bfa217af7bba6b51dc0d041afc5a"
+    },
+    {
+      "path": "results/figures/with_persistence_test.png",
+      "bytes": 114180,
+      "sha256": "51401bfdf9733dec48b877f3ddb9e7ed2357054107c217e8c71a17e7be6b2b9b"
+    },
+    {
+      "path": "results/tables/amj_with_climatology_per_case.csv",
+      "bytes": 2396836,
+      "sha256": "39b5bbd4ee5e544b2691ee9755ebedd6598e77bdf83a242809618744e81a2888"
+    },
+    {
+      "path": "results/tables/amj_with_climatology_scores.csv",
+      "bytes": 44903,
+      "sha256": "576b57347cf86e5622e9ecdb553e254c3fe2ceb1fd673c9ab577d8ba018e47e5"
+    },
+    {
+      "path": "results/tables/era5_sampling_gap_by_season.csv",
+      "bytes": 289,
+      "sha256": "ab45d6c1ca373e688c5233a6a406b9a22796e4eee9c365c5268221bb25bce00e"
+    },
+    {
+      "path": "results/tables/era5_sampling_gap_daily.csv",
+      "bytes": 22312,
+      "sha256": "78ea80f42a69652ea6ffccb85bf4f6affd2fab31d127b7c8926d9fb8b4d1af46"
+    },
+    {
+      "path": "results/tables/heatwave_3day_window_scores.csv",
+      "bytes": 16760,
+      "sha256": "0eb594744e05915e65410488ef21a89e001406f62f830dab342183575a306248"
+    },
+    {
+      "path": "results/tables/historical_missing_hours.csv",
+      "bytes": 13,
+      "sha256": "831d22836fbd84fbd8667162bd8d57200d52598f3c79ce0870f0318184fc7635"
+    },
+    {
+      "path": "results/tables/observed_amj_heatwave_gridcell_spells.csv",
+      "bytes": 363570,
+      "sha256": "54ad9a3d2f8e95a19703e9ed2a4b9a7e6725de24a0a51eae5619043d59b8bc62"
+    },
+    {
+      "path": "results/tables/raw_forecasts_per_case.csv",
+      "bytes": 1286049,
+      "sha256": "ee9d25fec377408c6b80d9b44d96a9efd40083f8ba78e6d7d855832c8f1a115c"
+    },
+    {
+      "path": "results/tables/raw_forecasts_scores.csv",
+      "bytes": 35400,
+      "sha256": "df61582ce3b65a29bb362d8edc86f1f9311d4a0c0ac4382eb5593b73426933de"
+    },
+    {
+      "path": "results/tables/test_rmse_difference_block_bootstrap.csv",
+      "bytes": 823,
+      "sha256": "5b484c0a366d5ecec91c4e4b7f6c97f6d50cf7ac5e78821686b788e1229076ac"
+    },
+    {
+      "path": "results/tables/training_split_counts.csv",
+      "bytes": 612,
+      "sha256": "c592fc8f622888d1111daaea2dc605ab8cf01031a63e6b72ca56e163205970a6"
+    },
+    {
+      "path": "results/tables/training_target_split_manifest.csv",
+      "bytes": 186055,
+      "sha256": "be805f4b10fac1854e9ced673ec4c4a310849a11dd7a5e958957e600d146d970"
+    },
+    {
+      "path": "results/tables/with_persistence_per_case.csv",
+      "bytes": 1946869,
+      "sha256": "2b5a4afa67d6b7eafda58dd1f3125140c789bd755938c6e6ee2a208287a7c07c"
+    },
+    {
+      "path": "results/tables/with_persistence_scores.csv",
+      "bytes": 53554,
+      "sha256": "fe91b81945c0bb1a0081156b55fd1051a627296069f0aed459696cdb7b932dfc"
+    },
+    {
+      "path": "results/temperature_analysis_progress.pdf",
+      "bytes": 7104,
+      "sha256": "372d3b511877b7ea99e78c916cb8f890d5320d20c891403bf79dfdcbc33dbcf2"
+    },
+    {
+      "path": "results/training_handoff.json",
+      "bytes": 661,
+      "sha256": "6cd483e7cd0a581b8adb3313d7a19c0da4e91f6435dd599d172f42998c7d2082"
+    },
+    {
+      "path": "scripts/temperature_analysis.py",
+      "bytes": 27008,
+      "sha256": "d75afdd0fe074133f6ca657606d61508fd25494a99febc2655da1c994f327229"
+    },
+    {
+      "path": "scripts/temperature_full_period.py",
+      "bytes": 16623,
+      "sha256": "07d28267a48d7110a69d9506b5ba9d876e379df6802a57ddcbfbd4481afa3ef7"
+    }
+  ]
+}
