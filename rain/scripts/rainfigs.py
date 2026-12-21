@@ -89,7 +89,9 @@ def season_figure(cont, out: Path, metric="bias", label="Bias (mm/day)", region=
 
 def scorecard_figure(cont, out: Path, metric="rmse"):
     """Relative difference (AIFS - IFS) / IFS in %; blue = AIFS better (lower error)."""
-    rows = [(r, s, "all") for r in ("pakistan", "north", "central", "south")
+    from rainverify import REGION_NAMES
+
+    rows = [(r, s, "all") for r in REGION_NAMES
             for s in ("all", "DJF", "MAM", "JJAS", "ON")
             if _rows(cont, region=r, season=s, period="all")[metric].notna().any()]
     rows += [("pakistan", "all", p) for p in ("before-upgrade", "after-upgrade")
@@ -114,7 +116,7 @@ def scorecard_figure(cont, out: Path, metric="rmse"):
         ax.set_xticks(range(10), range(1, 11))
         if k == 0:
             ax.set_yticks(range(len(rows)),
-                          [f"{r} {s}" if p == "all" else f"{r} {p}" for r, s, p in rows])
+                          [f"{r.replace('_', ' ')} {s if p == 'all' else p}" for r, s, p in rows])
         ax.set_xlabel("lead day")
         ax.grid(False)
         ax.set_title(f"vs {OBS_STYLE[obs][0]}", loc="left", color=INK)

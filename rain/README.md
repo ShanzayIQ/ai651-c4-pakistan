@@ -71,8 +71,10 @@ Check the helpers on fake data any time: `pytest rain/tests`
 - Continuous: bias, MAE, RMSE, correlation; yes/no at ≥ 1, 10, 25 mm/day: hit rate,
   false alarm rate and ratio, frequency bias, CSI, SEDI; FSS at ~25, 125, 275 km
 - Pooled over grid points (cos-latitude weighted) and start dates, per lead day
-- Regions: Pakistan land (Natural Earth) and north (≥ 32° N), central (28–32° N),
-  south (< 28° N) inside it, until the shared masks from P3 exist
+- Regions: the shared masks in `c4.masks`: Pakistan land (Natural Earth, 1306 points) and
+  inside it the Indus plains (498), coastal Sindh (75), Balochistan (509) and the northern
+  mountains (224). They need `$C4_DATA/shared/era5_static_pakistan.nc` (from P3); without
+  it Khyber Pakhtunkhwa is split by latitude instead and the counts are different
 - Seasons by valid date: DJF, MAM, JJAS, ON; periods before / after the 13 May 2026 upgrade
 - ERA5 and IMERG are scored on the same days and points (`--sample each` to turn off)
 - Helpers in `scorelib.py`, tested in `rain/tests/test_scorelib.py`; shared regions and
@@ -93,4 +95,4 @@ Check the helpers on fake data any time: `pytest rain/tests`
 
 - All downloads are complete (ERA5 1991–2020 since 6 Dec 2026); thresholds and O2
   scores use 1991–2020 since 7 Dec 2026, so `--provisional` is no longer needed
-- Swap the latitude bands for P3's sub-region masks when they exist
+- Steps 8–10 use the shared sub-region masks from P3 since 21 Dec 2026

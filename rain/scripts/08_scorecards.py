@@ -17,8 +17,8 @@ Samples
     so a change in the ranking between them (H3) is not just a change in sample.
   - Seasons go by the valid date (the day being forecast); periods by the start date:
     before / from the IFS 50r1 + AIFS v2 upgrade (rainlib.UPGRADE_FIRST_RUN).
-Regions are the Pakistan land mask (Natural Earth) and three latitude bands inside it.
-They are placeholders until the shared masks in src/c4 exist.
+Regions are the shared masks in c4.masks: Pakistan land (Natural Earth) and four
+sub-regions inside it: Indus plains, coastal Sindh, Balochistan, northern mountains.
 """
 from __future__ import annotations
 
