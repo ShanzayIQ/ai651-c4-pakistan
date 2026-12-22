@@ -77,6 +77,8 @@ Handoffs: **Nov 18** utils + masks (P3) · **Nov 20** aligned temperature and ra
 
 ## Layout
 
+
+
 ```
 src/c4/        shared code (paths, masks, metrics) — P3
 temperature/   P1 scripts and notebooks
@@ -85,3 +87,37 @@ model/         P3 correction models
 results/       small CSV tables and PNG figures only
 report/        mid-project update, final report, slides
 ```
+
+## Reproducing the results (final submission)
+
+The final report is in `report/`. Every number in it comes from the scripts and result files below.
+Data are not in the repo (see Setup, step 4): set `C4_DATA` to the shared data folder first.
+
+Run the three parts in this order. Each folder's own README gives the exact steps.
+
+| Step | What it produces | Instructions | Results |
+|---|---|---|---|
+| 1. Temperature verification (O1, O2, H2): AIFS vs IFS vs persistence and climatology, regions, heatwaves, sampling gap | Tmax scores and bootstrap intervals; 1991–2020 p95 thresholds | `temperature/README.md` (scripts in `temperature/scripts/`, notebooks in `temperature/notebooks/`) | `temperature/results/`, `temperature/figures/` |
+| 2. Rain verification (O1, O2, H3): AIFS vs IFS against ERA5 and IMERG, heavy-rain scores, August 2025 case | Rain scorecards, differences with intervals, heavy-rain table | `rain/README.md` (numbered scripts in `rain/scripts/`) | `results/rain/` |
+| 3. Corrections and diagnosis (O3, O4): baselines, U-Net, flat and two-level GNNs, distributional rain, joint scoring, H1/H2 figures | Prediction files in `$C4_DATA/processed/final/`, all comparison tables and figures | `final/README.md` (uses the shared masks in `src/c4/` and the mid-project U-Net code in `model/`, see `model/README.md`) | `results/final/` |
+
+Step 3 on one GPU, in a PowerShell window with the training environment active (`final/environment-train.yml`):
+
+```
+python -m pytest -q final\tests
+& .\final\run_all.ps1 check       # environment, tests, one-epoch smoke runs
+& .\final\run_all.ps1 export      # raw AIFS/IFS, baselines, saved U-Nets as prediction files
+& .\final\run_all.ps1 temp        # flat GNN, temperature (with and without IFS input), 3 seeds
+& .\final\run_all.ps1 rain        # flat GNN, rain (median head, 3 seeds; squared-error run)
+& .\final\run_all.ps1 dist        # flat GNN, rain, 8-quantile head, 3 seeds
+& .\final\run_all.ps1 hiertemp    # two-level GNN, temperature
+& .\final\run_all.ps1 hierrain    # two-level GNN, rain
+& .\final\run_all.ps1 unetq       # U-Net with the same 8-quantile head
+& .\final\run_all.ps1 compare     # common-case scoring, headline tables
+python final\pairs.py --variable temperature --obs era5
+python final\pairs.py --variable rain --obs era5
+python final\pairs.py --variable rain --obs imerg
+python final\extras.py            # CRPS and calibration, H1 terrain, H2 hot days, case studies
+```
+
+Training runs take 2–11 minutes each on an RTX 4090.
