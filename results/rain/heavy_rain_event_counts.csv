@@ -1,0 +1,9 @@
+observations,season,grid_point_days
+era5,DJF,3277
+era5,JJAS,14279
+era5,MAM,6481
+era5,ON,859
+imerg,DJF,1707
+imerg,JJAS,16748
+imerg,MAM,6205
+imerg,ON,1781
